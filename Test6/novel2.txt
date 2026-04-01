@@ -1,0 +1,7 @@
+Novel2 test something.
+Novel2 line1
+Novel2 line2
+Novel2 line3
+Novel2 line4
+Novel2 line5
+Novel2 line6

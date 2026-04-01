@@ -1,0 +1,62 @@
+#include "rclcpp/rclcpp.hpp"
+#include "geometry_msgs/msg/twist.hpp"
+#include "turtlesim/msg/pose.hpp"
+#include <chrono>
+
+using namespace std::chrono_literals; // 允许使用ms、s等时间单位
+
+class TurtleControlNode : public rclcpp::Node
+{
+private:
+    rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr publisher_;
+    rclcpp::Subscription<turtlesim::msg::Pose>::SharedPtr subscriber_;
+    double target_x_ = 1.0;  // 目标位置的x坐标
+    double target_y_ = 1.0;  // 目标位置的y坐标
+    double k_ = 1.0;         // 线速度的比例增益
+    double max_speed_ = 3.0; // 最大线速度
+
+public:
+    explicit TurtleControlNode(const std::string &node_name) : Node(node_name)
+    {
+        publisher_ = this->create_publisher<geometry_msgs::msg::Twist>("turtle1/cmd_vel", 10);                                                                           // 创建发布者，发布到/turtle1/cmd_vel话题，队列大小为10
+        subscriber_ = this->create_subscription<turtlesim::msg::Pose>("turtle1/pose", 10, std::bind(&TurtleControlNode::on_pose_received, this, std::placeholders::_1)); // 创建订阅者，订阅/turtle1/pose话题，队列大小为10，回调函数为pose_callback
+    }
+
+    // 订阅者回调函数，接收Pose消息共享指针并发布Twist消息控制乌龟运动
+    void on_pose_received(const turtlesim::msg::Pose::SharedPtr pose)
+    {
+        auto msg = geometry_msgs::msg::Twist();
+
+        // 获取当前位置
+        double current_x = pose->x;
+        double current_y = pose->y;
+        RCLCPP_INFO(this->get_logger(), "Current position: (%f, %f)", current_x, current_y);
+
+        // 计算目标位置与当前位置的距离
+        auto distance = std::sqrt(std::pow(target_x_ - current_x, 2) + std::pow(target_y_ - current_y, 2));
+        auto angle = std::atan2((target_y_ - current_y), (target_x_ - current_x)) - pose->theta;
+
+        // 控制策略
+        if (distance > 0.1)
+        {
+            if (fabs(angle) > 0.2)
+            {
+                msg.angular.z = abs(angle);
+            }
+            else
+            {
+                msg.linear.x = std::min(k_ * distance, max_speed_);
+            }
+        }
+        publisher_->publish(msg);
+    }
+};
+
+int main(int argc, char *argv[])
+{
+    rclcpp::init(argc, argv);
+    auto node = std::make_shared<TurtleControlNode>("turtle_control_node");
+    rclcpp::spin(node);
+    rclcpp::shutdown();
+    return 0;
+}
